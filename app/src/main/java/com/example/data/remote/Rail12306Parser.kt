@@ -30,9 +30,18 @@ object Rail12306Parser {
      * Entry format: @bjb|北京北|VAP|beijingbei|bjb|0|0357|北京|||
      */
     fun parseStationNameJs(rawJs: String, saleTimeMap: Map<String, String> = emptyMap()): List<Station> {
-        val start = rawJs.indexOf('\'')
-        val end = rawJs.lastIndexOf('\'')
-        val body = if (start in 0 until end) rawJs.substring(start + 1, end) else rawJs
+        val cleaned = rawJs.removePrefix("\uFEFF")
+        val singleStart = cleaned.indexOf('\'')
+        val singleEnd = cleaned.lastIndexOf('\'')
+        val doubleStart = cleaned.indexOf('"')
+        val doubleEnd = cleaned.lastIndexOf('"')
+        val body = when {
+            singleStart in 0 until singleEnd && cleaned.indexOf('@', singleStart) in singleStart until singleEnd ->
+                cleaned.substring(singleStart + 1, singleEnd)
+            doubleStart in 0 until doubleEnd && cleaned.indexOf('@', doubleStart) in doubleStart until doubleEnd ->
+                cleaned.substring(doubleStart + 1, doubleEnd)
+            else -> cleaned
+        }
         val hotSet = setOf("BJP", "VNP", "BXP", "SHH", "AOH", "GZQ", "IZQ", "SZQ", "IOQ", "HGH", "CDW", "ICW", "CQW", "WHN", "XAY", "NJH", "TJP", "CSQ", "ZZF")
 
         return body.split("@").mapNotNull { entry ->

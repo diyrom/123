@@ -126,6 +126,9 @@ fun TicketSearchScreen(
     onCreateMonitor: (TrainInfo) -> Unit,
     onOpenLogin: () -> Unit,
     onOpenOfficialWeb: (String, String) -> Unit,
+    isSyncingStations: Boolean = false,
+    stationSyncError: String? = null,
+    onSyncStations: () -> Unit = {},
 ) {
     var pickingFrom by remember { mutableStateOf(false) }
     var pickingTo by remember { mutableStateOf(false) }
@@ -622,6 +625,9 @@ fun TicketSearchScreen(
         StationPickerBottomSheet(
             title = "选择出发站",
             stations = stations,
+            isSyncingStations = isSyncingStations,
+            syncError = stationSyncError,
+            onSyncStations = onSyncStations,
             onSelect = {
                 onSelectFrom(it)
                 pickingFrom = false
@@ -634,6 +640,9 @@ fun TicketSearchScreen(
         StationPickerBottomSheet(
             title = "选择到达站",
             stations = stations,
+            isSyncingStations = isSyncingStations,
+            syncError = stationSyncError,
+            onSyncStations = onSyncStations,
             onSelect = {
                 onSelectTo(it)
                 pickingTo = false

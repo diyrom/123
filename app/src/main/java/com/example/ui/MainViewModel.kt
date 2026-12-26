@@ -153,6 +153,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _isSyncingStations = MutableStateFlow(false)
     val isSyncingStations: StateFlow<Boolean> = _isSyncingStations.asStateFlow()
 
+    private val _stationSyncError = MutableStateFlow<String?>(null)
+    val stationSyncError: StateFlow<String?> = _stationSyncError.asStateFlow()
+
     private val _bookingTargetTrain = MutableStateFlow<TrainInfo?>(null)
     val bookingTargetTrain: StateFlow<TrainInfo?> = _bookingTargetTrain.asStateFlow()
 
@@ -182,6 +185,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             repo.ensureSeedStations()
+            if (repo.stationCount() < 500) {
+                syncStationsInternal(silentSuccess = true)
+            }
             repo.verifyExistingSession()
         }
     }
@@ -310,12 +316,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun syncStations() {
         viewModelScope.launch {
-            _isSyncingStations.value = true
-            repo.syncStationsFrom12306()
-                .onSuccess { count -> postToast("已从 12306 同步 $count 个全国车站") }
-                .onFailure { postToast("车站同步失败：${it.message}") }
-            _isSyncingStations.value = false
+            syncStationsInternal(silentSuccess = false)
         }
+    }
+
+    private suspend fun syncStationsInternal(silentSuccess: Boolean) {
+        if (_isSyncingStations.value) return
+        _isSyncingStations.value = true
+        _stationSyncError.value = null
+        repo.syncStationsFrom12306()
+            .onSuccess { count ->
+                if (!silentSuccess) {
+                    postToast("已从 12306 同步 $count 个全国车站")
+                }
+            }
+            .onFailure { err ->
+                val msg = err.message ?: "网络异常，暂未同步到全国车站"
+                _stationSyncError.value = msg
+                if (!silentSuccess) {
+                    postToast("车站同步失败：$msg")
+                }
+            }
+        _isSyncingStations.value = false
     }
 
     // --- 12306 Login & Auto Passenger Sync ---

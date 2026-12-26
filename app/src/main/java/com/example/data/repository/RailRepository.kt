@@ -97,10 +97,12 @@ class RailRepository(
     }
 
     suspend fun ensureSeedStations() {
-        if (db.stationDao().count() == 0) {
+        if (db.stationDao().count() < 200) {
             db.stationDao().insertAll(SeedStations.stations.map { it.toEntity() })
         }
     }
+
+    suspend fun stationCount(): Int = db.stationDao().count()
 
     suspend fun syncStationsFrom12306(): Result<Int> = runCatching {
         val rawJs = api.fetchStationNameJs()

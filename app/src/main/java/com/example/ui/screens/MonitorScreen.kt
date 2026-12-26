@@ -20,8 +20,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Pause
@@ -503,6 +505,7 @@ fun CreateMonitorTaskDialog(
         selectedPassengers: List<Passenger>,
         intervalSeconds: Int,
         autoSubmit: Boolean,
+        releaseTimeMillis: Long,
     ) -> Unit,
 ) {
     val fromName = initialTrain?.fromStationName ?: defaultFrom.name
@@ -514,6 +517,11 @@ fun CreateMonitorTaskDialog(
     var trainCodesInput by remember { mutableStateOf(initialTrain?.trainCode.orEmpty()) }
     var intervalSec by remember { mutableStateOf(defaultInterval.coerceIn(5, 60)) }
     var autoSubmit by remember { mutableStateOf(false) }
+    var enableScheduledBurst by remember { mutableStateOf(initialTrain?.isNotYetOnSale == true) }
+    var saleDayOffset by remember { mutableStateOf(0) } // 0 = 今天, 1 = 明天
+    var selectedSaleHourMin by remember {
+        mutableStateOf(defaultFrom.saleOpenTime.takeIf { it.contains(":") } ?: "10:00")
+    }
 
     val selectedSeats = remember {
         mutableStateListOf<SeatType>().apply {
@@ -531,7 +539,10 @@ fun CreateMonitorTaskDialog(
         onDismissRequest = onDismiss,
         title = { Text("创建抢票监控任务") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text(
                     "$fromName → $toName · $trainDate",
                     style = MaterialTheme.typography.titleSmall,
@@ -590,6 +601,49 @@ fun CreateMonitorTaskDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
+                        Text("定时开售冲刺（北京时间）", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            "开售前 35s 自动预热，前 2s 起冲刺 5 分钟（1.5s/次）",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = enableScheduledBurst,
+                        onCheckedChange = { enableScheduledBurst = it },
+                    )
+                }
+
+                if (enableScheduledBurst) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = saleDayOffset == 0,
+                            onClick = { saleDayOffset = 0 },
+                            label = { Text("今天") },
+                        )
+                        FilterChip(
+                            selected = saleDayOffset == 1,
+                            onClick = { saleDayOffset = 1 },
+                            label = { Text("明天") },
+                        )
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("08:00", "09:00", "10:00", "11:00", "12:30", "13:30", "14:00", "15:00", "16:00", "17:00").forEach { hm ->
+                            FilterChip(
+                                selected = selectedSaleHourMin == hm,
+                                onClick = { selectedSaleHourMin = hm },
+                                label = { Text(hm) },
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text("发现余票自动尝试下单", style = MaterialTheme.typography.labelLarge)
                         Text(
                             if (isLoggedIn) "触发时调用官方 confirmPassenger 排队接口" else "需先登录12306账号并同步乘车人",
@@ -613,6 +667,21 @@ fun CreateMonitorTaskDialog(
                 onClick = {
                     val codes = trainCodesInput.split(",", "，", " ").map { it.trim() }.filter { it.isNotEmpty() }
                     val chosenPassengers = passengers.filter { it.id in selectedPassengerIds }
+                    val releaseMs = if (enableScheduledBurst) {
+                        val parts = selectedSaleHourMin.split(":")
+                        val hour = parts.getOrNull(0)?.toIntOrNull() ?: 10
+                        val min = parts.getOrNull(1)?.toIntOrNull() ?: 0
+                        val tz = java.util.TimeZone.getTimeZone("Asia/Shanghai")
+                        java.util.Calendar.getInstance(tz).apply {
+                            add(java.util.Calendar.DAY_OF_YEAR, saleDayOffset)
+                            set(java.util.Calendar.HOUR_OF_DAY, hour)
+                            set(java.util.Calendar.MINUTE, min)
+                            set(java.util.Calendar.SECOND, 0)
+                            set(java.util.Calendar.MILLISECOND, 0)
+                        }.timeInMillis
+                    } else {
+                        0L
+                    }
                     onConfirm(
                         fromName,
                         fromCode,
@@ -624,6 +693,7 @@ fun CreateMonitorTaskDialog(
                         chosenPassengers,
                         intervalSec,
                         autoSubmit && isLoggedIn,
+                        releaseMs,
                     )
                 },
                 modifier = Modifier.testTag("confirm_create_monitor_task"),

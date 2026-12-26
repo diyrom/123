@@ -111,6 +111,7 @@ private fun RailGrabRoot(viewModel: MainViewModel) {
     val qrState by viewModel.qrState.collectAsStateWithLifecycle()
     val isSyncingPassengers by viewModel.isSyncingPassengers.collectAsStateWithLifecycle()
     val isSyncingStations by viewModel.isSyncingStations.collectAsStateWithLifecycle()
+    val stationSyncError by viewModel.stationSyncError.collectAsStateWithLifecycle()
     val bookingTargetTrain by viewModel.bookingTargetTrain.collectAsStateWithLifecycle()
     val bookingProgress by viewModel.bookingProgress.collectAsStateWithLifecycle()
     val pendingOrders by viewModel.pendingOrders.collectAsStateWithLifecycle()
@@ -238,6 +239,9 @@ private fun RailGrabRoot(viewModel: MainViewModel) {
                                 },
                                 onOpenLogin = viewModel::openLoginSheet,
                                 onOpenOfficialWeb = { url, title -> viewModel.openOfficialWebView(url, title) },
+                                isSyncingStations = isSyncingStations,
+                                stationSyncError = stationSyncError,
+                                onSyncStations = viewModel::syncStations,
                             )
 
                             AppTab.MONITOR -> MonitorScreen(
@@ -343,7 +347,7 @@ private fun RailGrabRoot(viewModel: MainViewModel) {
                 viewModel.dismissCreateTaskForTrain()
                 viewModel.dismissBlankCreateTask()
             },
-            onConfirm = { fromName, fromCode, toName, toCode, date, codes, seats, chosenPassengers, interval, autoSubmit ->
+            onConfirm = { fromName, fromCode, toName, toCode, date, codes, seats, chosenPassengers, interval, autoSubmit, releaseTimeMillis ->
                 ensureNotificationPermission()
                 viewModel.createMonitorTask(
                     fromName = fromName,
@@ -356,6 +360,7 @@ private fun RailGrabRoot(viewModel: MainViewModel) {
                     selectedPassengers = chosenPassengers,
                     intervalSeconds = interval,
                     autoSubmit = autoSubmit,
+                    releaseTimeMillis = releaseTimeMillis,
                 )
             },
         )

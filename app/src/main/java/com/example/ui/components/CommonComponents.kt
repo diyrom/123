@@ -24,8 +24,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -35,6 +38,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -156,6 +160,9 @@ fun TrainCodeBadge(trainCode: String, modifier: Modifier = Modifier) {
 fun StationPickerBottomSheet(
     title: String,
     stations: List<Station>,
+    isSyncingStations: Boolean = false,
+    syncError: String? = null,
+    onSyncStations: () -> Unit = {},
     onSelect: (Station) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -164,15 +171,30 @@ fun StationPickerBottomSheet(
 
     val hotStations = remember(stations) { stations.filter { it.isHot }.take(14) }
     val filtered = remember(stations, query) {
-        val q = query.trim().lowercase()
+        val raw = query.trim().lowercase().replace(" ", "")
+        val q = if (raw.length >= 2 && raw.endsWith("站")) raw.dropLast(1) else raw
         if (q.isEmpty()) stations.take(100)
-        else stations.filter {
-            it.name.lowercase().contains(q) ||
-                it.pinyin.lowercase().contains(q) ||
-                it.initials.lowercase().contains(q) ||
-                it.city.lowercase().contains(q) ||
-                it.telecode.lowercase().contains(q)
-        }.take(80)
+        else stations
+            .mapNotNull { st ->
+                val name = st.name.lowercase()
+                val city = st.city.lowercase()
+                val py = st.pinyin.lowercase()
+                val init = st.initials.lowercase()
+                val code = st.telecode.lowercase()
+                val score = when {
+                    name == q || code == q -> 0
+                    name.startsWith(q) -> 1
+                    py.startsWith(q) || init == q -> 2
+                    name.contains(q) -> 3
+                    city == q || city.startsWith(q) -> 4
+                    city.contains(q) || py.contains(q) || init.contains(q) || code.contains(q) -> 5
+                    else -> return@mapNotNull null
+                }
+                score to st
+            }
+            .sortedWith(compareBy({ it.first }, { it.second.name.length }, { it.second.name }))
+            .map { it.second }
+            .take(100)
     }
 
     ModalBottomSheet(
@@ -191,7 +213,28 @@ fun StationPickerBottomSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(title, style = MaterialTheme.typography.titleLarge)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        if (isSyncingStations) "正在从 12306 同步全国车站..."
+                        else "本地已加载 ${stations.size} 个车站",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (stations.size < 500) PlatformAmber else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(
+                    onClick = onSyncStations,
+                    enabled = !isSyncingStations,
+                    modifier = Modifier.testTag("station_picker_sync_button"),
+                ) {
+                    if (isSyncingStations) {
+                        CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                    } else {
+                        Icon(Icons.Outlined.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Text("同步全国")
+                }
                 IconButton(
                     onClick = onDismiss,
                     modifier = Modifier.testTag("station_picker_close"),
@@ -261,12 +304,49 @@ fun StationPickerBottomSheet(
             )
             Spacer(Modifier.height(6.dp))
 
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(340.dp),
-            ) {
-                items(filtered, key = { it.telecode }) { st ->
+            if (filtered.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp)
+                        .padding(horizontal = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        "未在本地找到「${query.trim()}」",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        syncError ?: "部分县级站/小站需先同步 12306 全国车站字典（共 3000+ 站）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (syncError != null) SignalCrimson else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Button(
+                        onClick = onSyncStations,
+                        enabled = !isSyncingStations,
+                        modifier = Modifier.testTag("empty_sync_stations_button"),
+                    ) {
+                        if (isSyncingStations) {
+                            CircularProgressIndicator(strokeWidth = 2.dp, color = Color.White, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("正在同步全国车站...")
+                        } else {
+                            Icon(Icons.Outlined.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("一键同步 12306 全国车站")
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(340.dp),
+                ) {
+                    items(filtered, key = { it.telecode }) { st ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -325,6 +405,7 @@ fun StationPickerBottomSheet(
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 }
+            }
             }
         }
     }

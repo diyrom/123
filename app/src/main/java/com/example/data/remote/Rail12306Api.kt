@@ -72,16 +72,80 @@ class Rail12306Api(val cookieJar: RailCookieJar) {
         }
     }
 
-    suspend fun fetchStationNameJs(): String = withContext(Dispatchers.IO) {
-        val req = Request.Builder()
-            .url("$BASE_URL/otn/resources/js/framework/station_name.js")
-            .header("Referer", "$BASE_URL/otn/leftTicket/init")
-            .get()
-            .build()
-        httpClient.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) throw Rail12306Exception("同步车站失败 (HTTP ${resp.code})")
-            resp.body?.string() ?: throw Rail12306Exception("车站数据为空")
+    /**
+     * Computes (serverTimeMillis - localTimeMillis) using the HTTP Date header from
+     * kyfw.12306.cn so release-time burst tasks align accurately to Beijing time.
+     */
+    suspend fun fetchServerClockOffsetMs(): Long = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder()
+                .url("$BASE_URL/otn/leftTicket/init")
+                .head()
+                .build()
+            val t0 = System.currentTimeMillis()
+            httpClient.newCall(req).execute().use { resp ->
+                val t1 = System.currentTimeMillis()
+                val serverDate = resp.headers.getDate("Date") ?: return@withContext 0L
+                val localMid = (t0 + t1) / 2L
+                // HTTP Date has 1s granularity; add 500ms midpoint compensation
+                (serverDate.time + 500L) - localMid
+            }
+        } catch (_: Exception) {
+            0L
         }
+    }
+
+    suspend fun fetchStationNameJs(): String = withContext(Dispatchers.IO) {
+        val candidateUrls = mutableListOf<String>()
+        // Try to discover latest station_version from official init HTML
+        try {
+            val initReq = Request.Builder()
+                .url("$BASE_URL/otn/leftTicket/init")
+                .header("Accept", "text/html,application/xhtml+xml,*/*")
+                .get()
+                .build()
+            httpClient.newCall(initReq).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    sessionWarmedUp = true
+                    val html = resp.body?.string().orEmpty()
+                    val ver = Regex("""station_name\.js\?station_version=([0-9.]+)""")
+                        .find(html)?.groupValues?.getOrNull(1)
+                    if (!ver.isNullOrBlank()) {
+                        candidateUrls.add("$BASE_URL/otn/resources/js/framework/station_name.js?station_version=$ver")
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+        candidateUrls.add("$BASE_URL/otn/resources/js/framework/station_name.js")
+        candidateUrls.add("$BASE_URL/otn/resources/js/framework/station_name.js?station_version=1.9300")
+
+        var lastError: Exception? = null
+        for (url in candidateUrls.distinct()) {
+            try {
+                val req = Request.Builder()
+                    .url(url)
+                    .header("Referer", "$BASE_URL/otn/leftTicket/init")
+                    .header("Accept", "*/*")
+                    .get()
+                    .build()
+                httpClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        lastError = Rail12306Exception("同步车站失败 (HTTP ${resp.code})")
+                        return@use
+                    }
+                    val bytes = resp.body?.bytes() ?: return@use
+                    val text = String(bytes, Charsets.UTF_8)
+                    if (text.contains("@") && text.contains("|")) {
+                        return@withContext text
+                    }
+                    lastError = Rail12306Exception("12306 车站字典返回格式异常")
+                }
+            } catch (e: IOException) {
+                lastError = Rail12306Exception("无法连接 kyfw.12306.cn：${e.localizedMessage ?: "网络超时"}")
+            }
+        }
+        throw (lastError ?: Rail12306Exception("同步车站失败，请检查网络后重试"))
     }
 
     suspend fun queryLeftTicketsRaw(

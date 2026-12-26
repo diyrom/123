@@ -84,6 +84,20 @@ object SeedStations {
         Station("三亚", "SEQ", "sanya", "sy", "三亚", "17:00", false),
         Station("珠海", "ZHQ", "zhuhai", "zh", "珠海", "08:00", false),
         Station("东莞南", "DGQ", "dongguannan", "dgn", "东莞", "09:30", false),
+        Station("三江南", "SWZ", "sanjiangnan", "sjn", "柳州", "11:00", false),
+        Station("三江县", "SOZ", "sanjiangxian", "sjx", "柳州", "11:00", false),
+        Station("桂林北", "GBZ", "guilinbei", "glb", "桂林", "13:00", false),
+        Station("桂林西", "GEZ", "guilinxi", "glx", "桂林", "13:00", false),
+        Station("桂林", "GLZ", "guilin", "gl", "桂林", "13:00", false),
+        Station("柳州", "LZZ", "liuzhou", "lz", "柳州", "11:00", false),
+        Station("阳朔", "YCZ", "yangshuo", "ys", "桂林", "13:00", false),
+        Station("恭城", "GCZ", "gongcheng", "gc", "桂林", "13:00", false),
+        Station("贺州", "HXZ", "hezhou", "hz", "贺州", "11:00", false),
+        Station("从江", "KNW", "congjiang", "cj", "黔东南", "14:00", false),
+        Station("榕江", "RVW", "rongjiang", "rj", "黔东南", "14:00", false),
+        Station("都匀东", "KJW", "duyundong", "dyd", "黔南", "14:00", false),
+        Station("贵阳东", "KEW", "guiyangdong", "gyd", "贵阳", "14:00", false),
+        Station("怀化南", "KAQ", "huaihuanan", "hhn", "怀化", "12:00", false),
     )
 
     val saleTimeByCodeOrName: Map<String, String> = stations.flatMap {

@@ -59,6 +59,9 @@ class TicketMonitorService : Service() {
     private fun startPollingLoop() {
         val repo = (application as RailGrabApp).container.repository
         val lastCheckedByTask = mutableMapOf<Long, Long>()
+        val warmedTasks = mutableSetOf<Long>()
+        var serverOffsetMs = 0L
+        var lastClockSyncMs = 0L
 
         pollJob = scope.launch {
             while (isActive) {
@@ -67,31 +70,73 @@ class TicketMonitorService : Service() {
                     stopSelf()
                     break
                 }
+
+                // Periodically calibrate against kyfw.12306.cn HTTP Date header
+                val wallNow = System.currentTimeMillis()
+                if (lastClockSyncMs == 0L || wallNow - lastClockSyncMs > 5 * 60_000L) {
+                    serverOffsetMs = repo.api.fetchServerClockOffsetMs()
+                    lastClockSyncMs = wallNow
+                }
+
                 val prefs = repo.prefs.first()
-                val now = System.currentTimeMillis()
+                val now = System.currentTimeMillis() + serverOffsetMs
                 var nextSleepMs = 3_000L
 
                 for (task in activeTasks) {
+                    val releaseMs = task.releaseTimeMillis
+                    val hasScheduledRelease = releaseMs > 0L
+                    val inBurstWindow = hasScheduledRelease && now in (releaseMs - 2_000L)..(releaseMs + 5 * 60_000L)
                     val last = lastCheckedByTask[task.id] ?: 0L
-                    val intervalMs = (task.intervalSeconds.coerceAtLeast(3)) * 1000L
-                    if (now - last < intervalMs) {
-                        val remaining = intervalMs - (now - last)
-                        if (remaining < nextSleepMs) nextSleepMs = remaining
+
+                    // Case 1: More than 35 seconds before official release time — wait quietly & update countdown
+                    if (hasScheduledRelease && now < releaseMs - 35_000L) {
+                        val diffSec = (releaseMs - now) / 1000L
+                        if (now - last >= 10_000L) {
+                            repo.recordMonitorCheck(
+                                id = task.id,
+                                latencyMs = 0,
+                                status = "等待开售 (${diffSec}s)",
+                                matchedInfo = "",
+                                level = "INFO",
+                                logMessage = "北京时间校时偏差 ${serverOffsetMs}ms，距开售还有 ${diffSec} 秒",
+                            )
+                            lastCheckedByTask[task.id] = now
+                        }
+                        val untilWarmup = (releaseMs - 35_000L) - now
+                        nextSleepMs = minOf(nextSleepMs, maxOf(1_000L, minOf(untilWarmup, 5_000L)))
                         continue
                     }
 
-                    // If scheduled for a future release time more than 15s away, update countdown status
-                    if (task.releaseTimeMillis > now + 15_000L) {
-                        val diffSec = (task.releaseTimeMillis - now) / 1000L
-                        repo.recordMonitorCheck(
-                            id = task.id,
-                            latencyMs = 0,
-                            status = "等待开售 (${diffSec}s)",
-                            matchedInfo = "",
-                            level = "INFO",
-                            logMessage = "距开售还有 ${diffSec} 秒，暂未发起余票请求",
-                        )
-                        lastCheckedByTask[task.id] = now
+                    // Case 2: T-35s to T-2s — warm up 12306 session once, then wait precisely for T-2s (e.g. 09:59:58)
+                    if (hasScheduledRelease && now < releaseMs - 2_000L) {
+                        if (task.id !in warmedTasks) {
+                            warmedTasks.add(task.id)
+                            repo.api.ensureSessionWarmup()
+                            if (repo.session.value.isLoggedIn) {
+                                repo.verifyExistingSession()
+                            }
+                            serverOffsetMs = repo.api.fetchServerClockOffsetMs()
+                            lastClockSyncMs = System.currentTimeMillis()
+                            repo.appendMonitorLog(
+                                task.id,
+                                "INFO",
+                                "已提前预热 12306 连接与会话（时钟偏差 ${serverOffsetMs}ms），将于开售前 2 秒准点冲刺",
+                            )
+                        }
+                        val waitMs = ((releaseMs - 2_000L) - (System.currentTimeMillis() + serverOffsetMs)).coerceAtLeast(100L)
+                        nextSleepMs = minOf(nextSleepMs, waitMs)
+                        continue
+                    }
+
+                    val effectiveIntervalMs = if (inBurstWindow) {
+                        1_500L
+                    } else {
+                        (task.intervalSeconds.coerceAtLeast(3)) * 1000L
+                    }
+
+                    if (now - last < effectiveIntervalMs) {
+                        val remaining = effectiveIntervalMs - (now - last)
+                        if (remaining < nextSleepMs) nextSleepMs = remaining
                         continue
                     }
 
@@ -127,7 +172,7 @@ class TicketMonitorService : Service() {
                                 status = "发现余票！",
                                 matchedInfo = summary,
                                 level = "FOUND",
-                                logMessage = "发现符合条件余票：$summary",
+                                logMessage = (if (inBurstWindow) "[开售冲刺] " else "") + "发现符合条件余票：$summary",
                             )
                             NotificationHelper.notifyTicketAlert(
                                 context = this@TicketMonitorService,
@@ -171,24 +216,27 @@ class TicketMonitorService : Service() {
                             repo.recordMonitorCheck(
                                 id = task.id,
                                 latencyMs = latency,
-                                status = "监控中 · 暂无余票",
+                                status = if (inBurstWindow) "开售冲刺中 · 刷票中" else "监控中 · 暂无余票",
                                 matchedInfo = "",
                                 level = "INFO",
-                                logMessage = "查询成功，共 ${trains.size} 趟车次，暂不符合目标条件",
+                                logMessage = (if (inBurstWindow) "[开售冲刺 1.5s] " else "") + "查询成功，共 ${trains.size} 趟车次，暂不符合目标条件",
                             )
                         }
                     }.onFailure { err ->
                         repo.recordMonitorCheck(
                             id = task.id,
                             latencyMs = 0,
-                            status = "查询重试中",
+                            status = if (inBurstWindow) "冲刺重试中" else "查询重试中",
                             matchedInfo = "",
                             level = "WARN",
                             logMessage = "12306 接口返回异常：${err.message ?: "网络超时"}",
                         )
                     }
+                    if (inBurstWindow) {
+                        nextSleepMs = minOf(nextSleepMs, 1_500L)
+                    }
                 }
-                delay(nextSleepMs.coerceIn(1_500L, 5_000L))
+                delay(nextSleepMs.coerceIn(150L, 5_000L))
             }
         }
     }
