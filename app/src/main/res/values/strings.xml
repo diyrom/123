@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">高铁抢票助手</string>
+    <string name="notification_channel_monitor_name">余票监控服务</string>
+    <string name="notification_channel_monitor_desc">实时后台查询12306余票状态</string>
+    <string name="notification_channel_alert_name">余票提醒与抢票通知</string>
+    <string name="notification_channel_alert_desc">检测到符合条件的余票或开售时间时发送强提醒</string>
+</resources>

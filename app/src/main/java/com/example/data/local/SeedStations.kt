@@ -1,0 +1,92 @@
+package com.example.data.local
+
+import com.example.data.model.Station
+
+/**
+ * Bundled fallback dictionary of major Chinese railway stations with real 12306 telecodes
+ * and official ticket release opening hours (起售时间).
+ * Users can sync the full 3000+ station list from kyfw.12306.cn at any time.
+ */
+object SeedStations {
+    val stations: List<Station> = listOf(
+        Station("北京", "BJP", "beijing", "bj", "北京", "10:00", true),
+        Station("北京南", "VNP", "beijingnan", "bjn", "北京", "12:30", true),
+        Station("北京西", "BXP", "beijingxi", "bjx", "北京", "08:00", true),
+        Station("北京北", "VAP", "beijingbei", "bjb", "北京", "12:00", false),
+        Station("北京朝阳", "IFP", "beijingchaoyang", "bjcy", "北京", "10:00", false),
+        Station("北京丰台", "FTP", "beijingfengtai", "bjft", "北京", "08:00", false),
+        Station("上海", "SHH", "shanghai", "sh", "上海", "14:30", true),
+        Station("上海虹桥", "AOH", "shanghaihongqiao", "shhq", "上海", "13:30", true),
+        Station("上海南", "SNH", "shanghainan", "shn", "上海", "15:30", false),
+        Station("广州", "GZQ", "guangzhou", "gz", "广州", "11:00", true),
+        Station("广州南", "IZQ", "guangzhounan", "gzn", "广州", "10:00", true),
+        Station("广州东", "GGQ", "guangzhoudong", "gzd", "广州", "11:30", false),
+        Station("广州白云", "GBA", "guangzhoubaiyun", "gzby", "广州", "11:00", false),
+        Station("深圳", "SZQ", "shenzhen", "sz", "深圳", "09:30", true),
+        Station("深圳北", "IOQ", "shenzhenbei", "szb", "深圳", "09:00", true),
+        Station("福田", "NZQ", "futian", "ft", "深圳", "09:00", false),
+        Station("杭州东", "HGH", "hangzhoudong", "hzd", "杭州", "10:30", true),
+        Station("杭州西", "HVH", "hangzhouxi", "hzx", "杭州", "10:30", false),
+        Station("杭州", "HZH", "hangzhou", "hz", "杭州", "10:30", false),
+        Station("南京南", "NKH", "nanjingnan", "njn", "南京", "08:00", true),
+        Station("南京", "NJH", "nanjing", "nj", "南京", "08:00", false),
+        Station("成都东", "ICW", "chengdudong", "cdd", "成都", "11:00", true),
+        Station("成都", "CDW", "chengdu", "cd", "成都", "17:00", false),
+        Station("成都南", "CNW", "chengdunan", "cdn", "成都", "11:00", false),
+        Station("重庆北", "CUW", "chongqingbei", "cqb", "重庆", "11:00", true),
+        Station("重庆西", "CXW", "chongqingxi", "cqx", "重庆", "11:00", true),
+        Station("重庆", "CQW", "chongqing", "cq", "重庆", "11:00", false),
+        Station("武汉", "WHN", "wuhan", "wh", "武汉", "13:30", true),
+        Station("汉口", "HKN", "hankou", "hk", "武汉", "12:00", true),
+        Station("武昌", "WCN", "wuchang", "wc", "武汉", "12:30", false),
+        Station("西安北", "EAY", "xianbei", "xab", "西安", "10:30", true),
+        Station("西安", "XAY", "xian", "xa", "西安", "16:30", false),
+        Station("天津", "TJP", "tianjin", "tj", "天津", "15:30", true),
+        Station("天津西", "TXP", "tianjinxi", "tjx", "天津", "15:30", false),
+        Station("天津南", "TIP", "tianjinnan", "tjn", "天津", "15:30", false),
+        Station("长沙南", "CWQ", "changshanan", "csn", "长沙", "12:30", true),
+        Station("长沙", "CSQ", "changsha", "cs", "长沙", "15:30", false),
+        Station("郑州东", "ZAF", "zhengzhoudong", "zzd", "郑州", "12:30", true),
+        Station("郑州", "ZZF", "zhengzhou", "zz", "郑州", "13:30", false),
+        Station("合肥南", "ENH", "hefeinan", "hfn", "合肥", "13:00", true),
+        Station("合肥", "HFH", "hefei", "hf", "合肥", "13:00", false),
+        Station("苏州", "SZH", "suzhou", "sz", "苏州", "15:00", true),
+        Station("苏州北", "OHH", "suzhoubei", "szb", "苏州", "15:00", false),
+        Station("无锡", "WXH", "wuxi", "wx", "无锡", "15:00", false),
+        Station("宁波", "NGH", "ningbo", "nb", "宁波", "09:30", false),
+        Station("温州南", "VRH", "wenzhounan", "wzn", "温州", "12:00", false),
+        Station("福州", "FZS", "fuzhou", "fz", "福州", "09:30", false),
+        Station("福州南", "FYS", "fuzhounan", "fzn", "福州", "09:30", false),
+        Station("厦门北", "XKS", "xiamenbei", "xmb", "厦门", "15:00", true),
+        Station("厦门", "XMS", "xiamen", "xm", "厦门", "15:00", false),
+        Station("济南西", "JGK", "jinanxi", "jnx", "济南", "12:00", false),
+        Station("济南", "JNK", "jinan", "jn", "济南", "12:00", false),
+        Station("青岛", "QDK", "qingdao", "qd", "青岛", "12:30", true),
+        Station("青岛北", "QHK", "qingdaobei", "qdb", "青岛", "12:30", false),
+        Station("沈阳北", "SBT", "shenyangbei", "syb", "沈阳", "09:30", false),
+        Station("沈阳", "SYT", "shenyang", "sy", "沈阳", "09:30", false),
+        Station("大连北", "DFT", "dalianbei", "dlb", "大连", "10:00", false),
+        Station("哈尔滨西", "VAB", "haerbinxi", "hebx", "哈尔滨", "12:30", false),
+        Station("哈尔滨", "HBB", "haerbin", "heb", "哈尔滨", "12:30", false),
+        Station("长春西", "CRT", "changchunxi", "ccx", "长春", "11:00", false),
+        Station("长春", "CCT", "changchun", "cc", "长春", "11:00", false),
+        Station("石家庄", "SJP", "shijiazhuang", "sjz", "石家庄", "14:00", false),
+        Station("太原南", "TNV", "taiyuannan", "tyn", "太原", "10:00", false),
+        Station("南昌西", "NXG", "nanchangxi", "ncx", "南昌", "14:00", false),
+        Station("南宁东", "NFZ", "nanningdong", "nnd", "南宁", "15:00", false),
+        Station("贵阳北", "KQW", "guiyangbei", "gyb", "贵阳", "14:00", false),
+        Station("昆明南", "KOM", "kunmingnan", "kmn", "昆明", "13:00", true),
+        Station("昆明", "KMM", "kunming", "km", "昆明", "13:00", false),
+        Station("兰州西", "LAJ", "lanzhouxi", "lzx", "兰州", "10:00", false),
+        Station("乌鲁木齐", "WAR", "wulumuqi", "wlmq", "乌鲁木齐", "11:00", false),
+        Station("香港西九龙", "XJA", "xianggangxijiulong", "xgxjl", "香港", "09:00", true),
+        Station("海口东", "HMQ", "haikoudong", "hkd", "海口", "17:00", false),
+        Station("三亚", "SEQ", "sanya", "sy", "三亚", "17:00", false),
+        Station("珠海", "ZHQ", "zhuhai", "zh", "珠海", "08:00", false),
+        Station("东莞南", "DGQ", "dongguannan", "dgn", "东莞", "09:30", false),
+    )
+
+    val saleTimeByCodeOrName: Map<String, String> = stations.flatMap {
+        listOf(it.telecode to it.saleOpenTime, it.name to it.saleOpenTime)
+    }.toMap()
+}

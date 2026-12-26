@@ -1,0 +1,6 @@
+{
+  "name": "高铁抢票助手",
+  "description": "基于中国铁路12306接口的余票查询、账号登录、乘车人同步、余票监控提醒与快捷订票助手",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
