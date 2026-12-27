@@ -31,12 +31,18 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.FactCheck
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PhoneInTalk
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -77,6 +83,8 @@ import com.example.data.model.Passenger
 import com.example.data.model.SeatType
 import com.example.data.model.Station
 import com.example.data.model.TrainInfo
+import com.example.ui.SelfTestState
+import com.example.ui.SelfTestStep
 import com.example.ui.components.BadgeTone
 import com.example.ui.components.StatusBadge
 import com.example.ui.components.formatCountdown
@@ -94,6 +102,9 @@ fun MonitorScreen(
     passengers: List<Passenger>,
     session: LoginSession,
     defaultIntervalSeconds: Int,
+    selfTestState: SelfTestState,
+    onRunSelfTest: () -> Unit,
+    onTestCallAlert: () -> Unit,
     onToggleTask: (MonitorTask) -> Unit,
     onDeleteTask: (MonitorTask) -> Unit,
     onClearLogs: () -> Unit,
@@ -150,6 +161,14 @@ fun MonitorScreen(
                         tone = if (tasks.any { it.isActive }) BadgeTone.SUCCESS else BadgeTone.NEUTRAL,
                     )
                 }
+            }
+
+            item {
+                SelfTestDrillCard(
+                    state = selfTestState,
+                    onRunSelfTest = onRunSelfTest,
+                    onTestCallAlert = onTestCallAlert,
+                )
             }
 
             if (!session.isLoggedIn && tasks.isNotEmpty()) {
@@ -318,6 +337,189 @@ fun MonitorScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelfTestDrillCard(
+    state: SelfTestState,
+    onRunSelfTest: () -> Unit,
+    onTestCallAlert: () -> Unit,
+) {
+    val hasFail = state.steps.any { it.status == "FAIL" }
+    val badgeTone = when {
+        state.isRunning -> BadgeTone.INFO
+        state.isFinished && !hasFail && state.allLiveChecksPassed -> BadgeTone.SUCCESS
+        state.isFinished && hasFail -> BadgeTone.DANGER
+        state.isFinished -> BadgeTone.WARNING
+        else -> BadgeTone.NEUTRAL
+    }
+    val badgeText = when {
+        state.isRunning -> "检测中"
+        state.isFinished && state.allLiveChecksPassed -> "就绪"
+        state.isFinished && hasFail -> "有异常"
+        state.isFinished -> "需关注"
+        else -> "未检测"
+    }
+
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("self_test_drill_card"),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        Icons.Rounded.FactCheck,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text("抢票全链路自检与模拟演练", style = MaterialTheme.typography.titleSmall)
+                }
+                StatusBadge(text = badgeText, tone = badgeTone)
+            }
+
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "前4步调用真实12306接口检测，后3步演练出票并弹出真实来电（不产生真实订单）",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Button(
+                    onClick = onRunSelfTest,
+                    enabled = !state.isRunning,
+                    modifier = Modifier
+                        .weight(1.2f)
+                        .testTag("run_self_test_button"),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                ) {
+                    if (state.isRunning) {
+                        CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("正在检测...")
+                    } else {
+                        Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("运行自检与演练")
+                    }
+                }
+                OutlinedButton(
+                    onClick = onTestCallAlert,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("test_call_alert_button"),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
+                ) {
+                    Icon(Icons.Rounded.PhoneInTalk, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("测试虚拟来电")
+                }
+            }
+
+            if (state.steps.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                Spacer(Modifier.height(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.steps.forEach { step ->
+                        SelfTestStepRow(step)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelfTestStepRow(step: SelfTestStep) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(18.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            when (step.status) {
+                "RUNNING" -> CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+                "OK" -> Icon(
+                    Icons.Rounded.CheckCircle,
+                    contentDescription = "通过",
+                    tint = TrackEmerald,
+                    modifier = Modifier.size(16.dp),
+                )
+                "WARN" -> Icon(
+                    Icons.Rounded.Warning,
+                    contentDescription = "警告",
+                    tint = PlatformAmber,
+                    modifier = Modifier.size(16.dp),
+                )
+                "FAIL" -> Icon(
+                    Icons.Rounded.ErrorOutline,
+                    contentDescription = "失败",
+                    tint = SignalCrimson,
+                    modifier = Modifier.size(16.dp),
+                )
+                else -> Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.outline),
+                )
+            }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    step.label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (step.isSimulated) {
+                    StatusBadge(text = "演练", tone = BadgeTone.INFO)
+                }
+            }
+            if (step.detail.isNotBlank()) {
+                Text(
+                    step.detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = when (step.status) {
+                        "FAIL" -> SignalCrimson
+                        "WARN" -> PlatformAmber
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
             }
         }
     }

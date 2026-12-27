@@ -20,6 +20,7 @@ data class UserPrefs(
     val defaultIntervalSeconds: Int = 10,
     val enableSoundAlert: Boolean = true,
     val enableVibrateAlert: Boolean = true,
+    val enableCallAlert: Boolean = true,
     val lastUsername: String = "",
     val lastLoginTime: Long = 0L,
     val lastLoginMethod: String = "",
@@ -34,6 +35,7 @@ class UserPrefsRepository(private val context: Context) {
         val DEFAULT_INTERVAL = intPreferencesKey("default_interval")
         val ENABLE_SOUND = booleanPreferencesKey("enable_sound")
         val ENABLE_VIBRATE = booleanPreferencesKey("enable_vibrate")
+        val ENABLE_CALL_ALERT = booleanPreferencesKey("enable_call_alert")
         val LAST_USERNAME = stringPreferencesKey("last_username")
         val LAST_LOGIN_TIME = longPreferencesKey("last_login_time")
         val LAST_LOGIN_METHOD = stringPreferencesKey("last_login_method")
@@ -48,6 +50,7 @@ class UserPrefsRepository(private val context: Context) {
             defaultIntervalSeconds = p[Keys.DEFAULT_INTERVAL] ?: 10,
             enableSoundAlert = p[Keys.ENABLE_SOUND] ?: true,
             enableVibrateAlert = p[Keys.ENABLE_VIBRATE] ?: true,
+            enableCallAlert = p[Keys.ENABLE_CALL_ALERT] ?: true,
             lastUsername = p[Keys.LAST_USERNAME].orEmpty(),
             lastLoginTime = p[Keys.LAST_LOGIN_TIME] ?: 0L,
             lastLoginMethod = p[Keys.LAST_LOGIN_METHOD].orEmpty(),
@@ -71,6 +74,12 @@ class UserPrefsRepository(private val context: Context) {
         context.railPrefsDataStore.edit { p ->
             p[Keys.ENABLE_SOUND] = sound
             p[Keys.ENABLE_VIBRATE] = vibrate
+        }
+    }
+
+    suspend fun saveCallAlertSetting(enabled: Boolean) {
+        context.railPrefsDataStore.edit { p ->
+            p[Keys.ENABLE_CALL_ALERT] = enabled
         }
     }
 

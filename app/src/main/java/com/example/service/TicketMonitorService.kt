@@ -195,6 +195,20 @@ class TicketMonitorService : Service() {
                                     val progress = repo.executeBookingPipeline(targetTrain, targetSeat, chosenPassengers) {}
                                     if (progress.succeeded && progress.orderId != null) {
                                         repo.setMonitorTaskActive(task.id, false, "占座成功: ${progress.orderId}")
+                                        val routeDesc = "${task.fromStationName} 到 ${task.toStationName}"
+                                        val paxDesc = chosenPassengers.joinToString("、") { it.name }
+                                        if (prefs.enableCallAlert) {
+                                            NotificationHelper.triggerIncomingCallAlert(
+                                                context = this@TicketMonitorService,
+                                                orderId = progress.orderId,
+                                                trainCode = targetTrain.trainCode,
+                                                routeSummary = routeDesc,
+                                                seatLabel = targetSeat.label,
+                                                passengerSummary = paxDesc,
+                                                isDrill = false,
+                                                launchImmediately = true,
+                                            )
+                                        }
                                         NotificationHelper.notifyTicketAlert(
                                             context = this@TicketMonitorService,
                                             notificationId = 3000 + task.id.toInt(),

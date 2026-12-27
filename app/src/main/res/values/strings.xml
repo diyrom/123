@@ -4,4 +4,6 @@
     <string name="notification_channel_monitor_desc">实时后台查询12306余票状态</string>
     <string name="notification_channel_alert_name">余票提醒与抢票通知</string>
     <string name="notification_channel_alert_desc">检测到符合条件的余票或开售时间时发送强提醒</string>
+    <string name="notification_channel_call_name">抢票成功虚拟来电</string>
+    <string name="notification_channel_call_desc">抢票占座成功后触发全屏模拟来电响铃与语音播报提醒付款</string>
 </resources>

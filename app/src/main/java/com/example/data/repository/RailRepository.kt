@@ -616,6 +616,25 @@ class RailRepository(
         )
     }
 
+    suspend fun appendBookingStepLog(
+        trainCode: String,
+        routeSummary: String,
+        stepName: String,
+        succeeded: Boolean,
+        detail: String,
+    ) {
+        db.bookingStepLogDao().insert(
+            BookingStepLogEntity(
+                trainCode = trainCode,
+                routeSummary = routeSummary,
+                timestamp = System.currentTimeMillis(),
+                stepName = stepName,
+                succeeded = succeeded,
+                detail = detail,
+            )
+        )
+    }
+
     suspend fun clearMonitorLogs() = db.monitorLogDao().clearAll()
     suspend fun clearBookingLogs() = db.bookingStepLogDao().clearAll()
 
@@ -623,6 +642,7 @@ class RailRepository(
 
     suspend fun savePollingInterval(seconds: Int) = prefsRepo.savePollingInterval(seconds)
     suspend fun saveAlertSettings(sound: Boolean, vibrate: Boolean) = prefsRepo.saveAlertSettings(sound, vibrate)
+    suspend fun saveCallAlertSetting(enabled: Boolean) = prefsRepo.saveCallAlertSetting(enabled)
 
     private fun formatJsDate(yyyyMmDd: String): String = try {
         val parser = SimpleDateFormat("yyyy-MM-dd", Locale.US)

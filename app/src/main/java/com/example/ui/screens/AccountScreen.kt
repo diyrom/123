@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.PhoneInTalk
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -91,6 +92,8 @@ fun AccountScreen(
     onSyncStations: () -> Unit,
     onUpdateInterval: (Int) -> Unit,
     onUpdateAlerts: (Boolean, Boolean) -> Unit,
+    onUpdateCallAlert: (Boolean) -> Unit,
+    onTestCallAlert: () -> Unit,
 ) {
     var showAddPassengerDialog by remember { mutableStateOf(false) }
 
@@ -417,6 +420,40 @@ fun AccountScreen(
                             checked = prefs.enableVibrateAlert,
                             onCheckedChange = { onUpdateAlerts(prefs.enableSoundAlert, it) },
                         )
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("抢票成功虚拟来电提醒 + 语音播报", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "下单待支付时全屏响铃震动，接听后语音播报，挂断即跳支付",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Switch(
+                            checked = prefs.enableCallAlert,
+                            onCheckedChange = onUpdateCallAlert,
+                            modifier = Modifier.testTag("toggle_call_alert_switch"),
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onTestCallAlert,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("account_test_call_button"),
+                    ) {
+                        Icon(Icons.Rounded.PhoneInTalk, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("测试模拟来电响铃与语音")
                     }
 
                     if (session.lastVerifiedAt > 0L) {

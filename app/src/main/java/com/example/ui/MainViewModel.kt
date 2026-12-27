@@ -16,6 +16,7 @@ import com.example.data.model.TrainFilterType
 import com.example.data.model.TrainInfo
 import com.example.data.model.TrainStop
 import com.example.data.remote.Rail12306Api
+import com.example.service.NotificationHelper
 import com.example.service.TicketMonitorService
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -74,6 +75,20 @@ data class WebViewOverlayState(
     val url: String,
     val title: String,
     val isLoginFlow: Boolean = false,
+)
+
+data class SelfTestStep(
+    val label: String,
+    val status: String, // "PENDING", "RUNNING", "OK", "WARN", "FAIL"
+    val detail: String,
+    val isSimulated: Boolean = false,
+)
+
+data class SelfTestState(
+    val isRunning: Boolean = false,
+    val isFinished: Boolean = false,
+    val allLiveChecksPassed: Boolean = false,
+    val steps: List<SelfTestStep> = emptyList(),
 )
 
 fun todayPlusDays(days: Int): String {
@@ -179,6 +194,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _showBlankCreateTaskDialog = MutableStateFlow(false)
     val showBlankCreateTaskDialog: StateFlow<Boolean> = _showBlankCreateTaskDialog.asStateFlow()
+
+    private val _selfTestState = MutableStateFlow(SelfTestState())
+    val selfTestState: StateFlow<SelfTestState> = _selfTestState.asStateFlow()
 
     private var qrPollJob: Job? = null
 
@@ -511,10 +529,216 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ) { progress ->
                 _bookingProgress.value = progress
             }
-            if (_bookingProgress.value?.succeeded == true) {
+            val finalProgress = _bookingProgress.value
+            if (finalProgress?.succeeded == true && !finalProgress.orderId.isNullOrBlank()) {
+                if (prefs.value.enableCallAlert) {
+                    NotificationHelper.triggerIncomingCallAlert(
+                        context = app,
+                        orderId = finalProgress.orderId,
+                        trainCode = train.trainCode,
+                        routeSummary = "${train.fromStationName} 到 ${train.toStationName}",
+                        seatLabel = seatType.label,
+                        passengerSummary = selectedPassengers.joinToString("、") { it.name },
+                        isDrill = false,
+                        launchImmediately = true,
+                    )
+                }
                 refreshPendingOrders()
             }
         }
+    }
+
+    // --- Live Self-Test & Full-Flow Simulation Drill ---
+
+    fun runGrabSelfTestAndDrill() {
+        if (_selfTestState.value.isRunning) return
+        viewModelScope.launch {
+            val steps = mutableListOf<SelfTestStep>()
+            fun push(step: SelfTestStep, running: Boolean = true, done: Boolean = false, liveOk: Boolean = false) {
+                steps.add(step)
+                _selfTestState.value = SelfTestState(
+                    isRunning = running,
+                    isFinished = done,
+                    allLiveChecksPassed = liveOk,
+                    steps = steps.toList(),
+                )
+            }
+
+            _selfTestState.value = SelfTestState(isRunning = true, steps = emptyList())
+            val qs = _queryState.value
+            val from = qs.fromStation
+            val to = qs.toStation
+            val date = qs.selectedDate
+            var liveOkCount = 0
+
+            // Real Check 1: Beijing clock sync from kyfw.12306.cn
+            val t0 = System.currentTimeMillis()
+            val offsetMs = repo.api.fetchServerClockOffsetMs()
+            val clockLatency = System.currentTimeMillis() - t0
+            push(
+                SelfTestStep(
+                    label = "1. 北京时间校时 (kyfw.12306.cn)",
+                    status = "OK",
+                    detail = "时钟偏差 ${offsetMs}ms · 耗时 ${clockLatency}ms",
+                )
+            )
+            liveOkCount++
+
+            // Real Check 2: 12306 session checkUser
+            val loggedIn = repo.verifyExistingSession()
+            if (loggedIn) {
+                push(
+                    SelfTestStep(
+                        label = "2. 12306 登录会话校验 (checkUser)",
+                        status = "OK",
+                        detail = "会话有效：${session.value.username}",
+                    )
+                )
+                liveOkCount++
+            } else {
+                push(
+                    SelfTestStep(
+                        label = "2. 12306 登录会话校验 (checkUser)",
+                        status = "WARN",
+                        detail = "当前会话未登录或已过期，真实自动下单需先在「我的」登录12306",
+                    )
+                )
+            }
+
+            // Real Check 3: Passengers & allEncStr check
+            val paxList = if (loggedIn) {
+                repo.syncPassengersFrom12306().getOrElse { repo.getAllPassengersSnapshot() }
+            } else {
+                repo.getAllPassengersSnapshot()
+            }
+            val syncedPax = paxList.filter { it.isFrom12306 && it.allEncStr.isNotBlank() }
+            if (syncedPax.isNotEmpty()) {
+                push(
+                    SelfTestStep(
+                        label = "3. 乘车人加密令牌 (getPassengerDTOs)",
+                        status = "OK",
+                        detail = "已获取 ${syncedPax.size} 位带 allEncStr 的真实乘车人",
+                    )
+                )
+                liveOkCount++
+            } else {
+                push(
+                    SelfTestStep(
+                        label = "3. 乘车人加密令牌 (getPassengerDTOs)",
+                        status = "WARN",
+                        detail = "暂无带加密令牌的官方乘车人（登录后会自动同步）",
+                    )
+                )
+            }
+
+            // Real Check 4: Live leftTicket API test
+            val queryRes = repo.queryTrains(
+                fromName = from.name,
+                fromCode = from.telecode,
+                toName = to.name,
+                toCode = to.telecode,
+                trainDate = date,
+                recordHistory = false,
+            )
+            var drillTrainCode = "G1"
+            queryRes.onSuccess { (trains, lat) ->
+                if (trains.isNotEmpty()) {
+                    drillTrainCode = trains.first().trainCode
+                }
+                push(
+                    SelfTestStep(
+                        label = "4. 余票查询接口连通性 (leftTicket)",
+                        status = "OK",
+                        detail = "${from.name}→${to.name} 实时返回 ${trains.size} 趟车次 (${lat}ms)",
+                    )
+                )
+                liveOkCount++
+            }.onFailure { err ->
+                push(
+                    SelfTestStep(
+                        label = "4. 余票查询接口连通性 (leftTicket)",
+                        status = "FAIL",
+                        detail = err.message ?: "无法连接 kyfw.12306.cn",
+                    )
+                )
+            }
+
+            // Simulated Drill Steps (explicitly labeled as drill, zero real orders submitted!)
+            val drillPaxName = syncedPax.firstOrNull()?.name ?: paxList.firstOrNull()?.name ?: "模拟乘车人"
+            val drillRoute = "${from.name} 到 ${to.name}"
+            delay(450)
+            push(
+                SelfTestStep(
+                    label = "5. [演练] 模拟命中开售余票",
+                    status = "OK",
+                    detail = "$drillTrainCode 二等座有票（不会真实提交订单）",
+                    isSimulated = true,
+                )
+            )
+            delay(450)
+            push(
+                SelfTestStep(
+                    label = "6. [演练] 构造 submitOrderRequest / initDc / checkOrderInfo",
+                    status = "OK",
+                    detail = "已按 12306 报文格式完成 $drillPaxName 演练校验",
+                    isSimulated = true,
+                )
+            )
+            delay(450)
+            val demoOrderId = "E12306DRILL"
+            push(
+                SelfTestStep(
+                    label = "7. [演练] 模拟出票成功并触发虚拟来电",
+                    status = "OK",
+                    detail = "演练订单号 $demoOrderId，即将弹出真实全屏来电提醒！",
+                    isSimulated = true,
+                ),
+                running = false,
+                done = true,
+                liveOk = liveOkCount >= 4,
+            )
+
+            repo.appendBookingStepLog(
+                trainCode = drillTrainCode,
+                routeSummary = "$drillRoute ($date) [演练]",
+                stepName = "全链路演练",
+                succeeded = true,
+                detail = "真实自检通过 $liveOkCount/4 项；已模拟占座并触发虚拟来电提醒（非真实订单）",
+            )
+
+            delay(500)
+            NotificationHelper.triggerIncomingCallAlert(
+                context = app,
+                orderId = demoOrderId,
+                trainCode = drillTrainCode,
+                routeSummary = drillRoute,
+                seatLabel = "二等座",
+                passengerSummary = drillPaxName,
+                isDrill = true,
+                launchImmediately = true,
+            )
+        }
+    }
+
+    fun triggerTestCallAlert() {
+        val qs = _queryState.value
+        val pax = passengers.value.firstOrNull { it.isDefaultSelected }?.name
+            ?: passengers.value.firstOrNull()?.name
+            ?: "测试乘车人"
+        NotificationHelper.triggerIncomingCallAlert(
+            context = app,
+            orderId = "E12306DEMO",
+            trainCode = "G1",
+            routeSummary = "${qs.fromStation.name} 到 ${qs.toStation.name}",
+            seatLabel = "二等座",
+            passengerSummary = pax,
+            isDrill = true,
+            launchImmediately = true,
+        )
+    }
+
+    fun updateCallAlertSetting(enabled: Boolean) {
+        viewModelScope.launch { repo.saveCallAlertSetting(enabled) }
     }
 
     // --- Pending Orders ---

@@ -84,8 +84,20 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntentTab(intent: Intent?) {
-        if (intent?.getStringExtra("open_tab") == "monitor") {
-            viewModel.selectTab(AppTab.MONITOR)
+        when (intent?.getStringExtra("open_tab")) {
+            "monitor" -> viewModel.selectTab(AppTab.MONITOR)
+            "orders" -> {
+                viewModel.selectTab(AppTab.ORDERS)
+                viewModel.refreshPendingOrders()
+            }
+        }
+        if (intent?.getBooleanExtra("open_payment_web", false) == true) {
+            viewModel.openOfficialWebView(Rail12306Api.OFFICIAL_ORDERS_URL, "12306 待支付订单")
+            intent.removeExtra("open_payment_web")
+        }
+        if (intent?.getBooleanExtra("from_drill_call", false) == true) {
+            viewModel.postToast("演练完成：真实抢票成功后将直接打开官方12306待支付订单页")
+            intent.removeExtra("from_drill_call")
         }
     }
 }
@@ -120,6 +132,7 @@ private fun RailGrabRoot(viewModel: MainViewModel) {
     val webViewOverlay by viewModel.webViewOverlay.collectAsStateWithLifecycle()
     val showCreateTaskForTrain by viewModel.showCreateTaskForTrain.collectAsStateWithLifecycle()
     val showBlankCreateTaskDialog by viewModel.showBlankCreateTaskDialog.collectAsStateWithLifecycle()
+    val selfTestState by viewModel.selfTestState.collectAsStateWithLifecycle()
     val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
@@ -250,6 +263,15 @@ private fun RailGrabRoot(viewModel: MainViewModel) {
                                 passengers = passengers,
                                 session = session,
                                 defaultIntervalSeconds = prefs.defaultIntervalSeconds,
+                                selfTestState = selfTestState,
+                                onRunSelfTest = {
+                                    ensureNotificationPermission()
+                                    viewModel.runGrabSelfTestAndDrill()
+                                },
+                                onTestCallAlert = {
+                                    ensureNotificationPermission()
+                                    viewModel.triggerTestCallAlert()
+                                },
                                 onToggleTask = { task ->
                                     ensureNotificationPermission()
                                     viewModel.toggleMonitorTask(task)
@@ -293,6 +315,11 @@ private fun RailGrabRoot(viewModel: MainViewModel) {
                                 onSyncStations = viewModel::syncStations,
                                 onUpdateInterval = viewModel::updatePollingInterval,
                                 onUpdateAlerts = viewModel::updateAlertSettings,
+                                onUpdateCallAlert = viewModel::updateCallAlertSetting,
+                                onTestCallAlert = {
+                                    ensureNotificationPermission()
+                                    viewModel.triggerTestCallAlert()
+                                },
                             )
                         }
                     }
